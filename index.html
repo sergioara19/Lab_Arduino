@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ArduinoLab — Simulador de Circuitos y Código Arduino</title>
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Barra superior -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">⚡</span>
+          <span class="brand-name">Arduino<strong>Lab</strong></span>
+        </div>
+
+        <div class="divider"></div>
+
+        <label class="select-group" title="Cargar proyecto de ejemplo">
+          <span class="select-label">Ejemplos</span>
+          <select id="example-select" class="select-input"></select>
+        </label>
+
+        <button id="btn-new" class="btn btn-ghost" title="Limpiar circuito (deja solo Arduino UNO y protoboard)">
+          Nuevo
+        </button>
+        <button id="btn-save" class="btn btn-ghost" title="Guardar sketch (.ino compatible con Arduino IDE, incluye tu circuito)">
+          Guardar .ino
+        </button>
+        <button id="btn-load" class="btn btn-ghost" title="Abrir archivo .ino o .json">
+          Abrir
+        </button>
+        <input id="file-input" type="file" accept=".ino,.json,.txt" hidden />
+      </div>
+
+      <div class="topbar-center">
+        <button id="btn-run" class="btn btn-run btn-compact" title="Iniciar simulación (Ctrl+Enter)">
+          <span class="btn-icon">▶</span>
+          <span>Iniciar</span>
+        </button>
+        <button id="btn-stop" class="btn btn-stop btn-compact" disabled title="Detener simulación">
+          <span class="btn-icon">■</span>
+          <span>Detener</span>
+        </button>
+        <button id="btn-reset" class="btn btn-ghost btn-compact" disabled title="Reiniciar Arduino (Reset)">
+          ↻ Reset
+        </button>
+        <div id="sim-clock" class="sim-clock" title="Tiempo simulado de Arduino">00:00.000</div>
+        <button id="btn-record" class="btn btn-ghost btn-compact" title="Grabar vídeo del funcionamiento del circuito">
+          ⏺ Grabar
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <button id="btn-mute" class="btn btn-ghost" title="Activar/silenciar audio del buzzer">
+          🔊 Sonido
+        </button>
+        <button id="btn-help" class="btn btn-ghost" title="Atajos y guía rápida">
+          ? Ayuda
+        </button>
+      </div>
+    </header>
+
+    <!-- Cuerpo principal: Paleta | Lienzo de Circuito | Código + Monitor Serie -->
+    <main class="workspace">
+      <!-- Panel izquierdo: Catálogo de componentes -->
+      <aside class="palette-panel">
+        <div class="panel-header">
+          <span>Componentes</span>
+          <span class="badge">Arrastra o clic</span>
+        </div>
+        <div id="component-palette" class="palette-list"></div>
+
+        <!-- Inspector de propiedades del elemento seleccionado -->
+        <div class="inspector-section">
+          <div class="panel-header">
+            <span>Inspector</span>
+            <button id="btn-delete-selected" class="btn-mini btn-danger" disabled title="Eliminar seleccionado (Supr)">
+              Eliminar
+            </button>
+          </div>
+          <div id="inspector-content" class="inspector-content">
+            <p class="muted-text">Haz clic en un componente o cable para editar sus propiedades o ver su estado eléctrico.</p>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Centro: Lienzo interactivo de circuitos -->
+      <section class="canvas-panel">
+        <div class="canvas-toolbar">
+          <div class="toolbar-group">
+            <span class="toolbar-label">Color de cable:</span>
+            <div id="wire-color-picker" class="color-swatches"></div>
+          </div>
+          <div class="toolbar-group">
+            <button id="btn-comb-wires" class="btn-mini" title="Peinar todos los cables automáticamente evitando cruces y componentes">✨ Peinar</button>
+            <button id="btn-clear-circuit" class="btn-mini" title="Limpiar circuito (deja solo Arduino UNO y protoboard, sin tocar el código)">Limpiar</button>
+            <button id="btn-rotate" class="btn-mini" disabled title="Rotar componente 90° (R)">↻ Rotar</button>
+            <button id="btn-zoom-in" class="btn-mini" title="Acercar">+</button>
+            <button id="btn-zoom-out" class="btn-mini" title="Alejar">−</button>
+            <button id="btn-zoom-fit" class="btn-mini" title="Centrar vista">Centrar</button>
+          </div>
+        </div>
+
+        <!-- Banner de alertas eléctricas (cortocircuitos, LED sin resistencia, etc.) -->
+        <div id="alerts-bar" class="alerts-bar hidden"></div>
+
+        <div id="canvas-container" class="canvas-container">
+          <svg id="circuit-svg" class="circuit-svg" tabindex="0">
+            <defs>
+              <pattern id="grid-pattern" width="14" height="14" patternUnits="userSpaceOnUse">
+                <circle cx="0" cy="0" r="0.9" fill="#2b3344" />
+              </pattern>
+              <filter id="led-glow" x="-80%" y="-80%" width="260%" height="260%">
+                <feGaussianBlur stdDeviation="5" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+              <filter id="comp-shadow" x="-25%" y="-25%" width="150%" height="150%">
+                <feDropShadow dx="0" dy="2" stdDeviation="2.2" flood-color="#020617" flood-opacity="0.45" />
+              </filter>
+            </defs>
+            <g id="viewport">
+              <rect id="grid-bg" x="-4000" y="-4000" width="8000" height="8000" fill="url(#grid-pattern)" />
+              <g id="layer-boards"></g>
+              <g id="layer-board-pins"></g>
+              <g id="layer-components" filter="url(#comp-shadow)"></g>
+              <g id="layer-wires"></g>
+              <g id="layer-pins"></g>
+              <g id="layer-overlay"></g>
+            </g>
+          </svg>
+
+          <!-- Tooltip flotante para pines -->
+          <div id="pin-tooltip" class="pin-tooltip hidden"></div>
+
+          <!-- Guía inferior discreta -->
+          <div class="canvas-hint">
+            <span>Clic pin→lienzo→pin para cablear con codos</span>
+            <span>·</span>
+            <span>Doble clic en cable añade codo</span>
+            <span>·</span>
+            <span>R rotar</span>
+            <span>·</span>
+            <span>Supr borrar</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Separador redimensionable -->
+      <div id="resizer" class="resizer" title="Arrastra para ajustar el ancho del editor"></div>
+
+      <!-- Panel derecho: Editor de código + Monitor Serie -->
+      <aside id="code-panel" class="code-panel">
+        <div class="editor-header">
+          <div class="tabs">
+            <button class="tab active" data-tab="sketch">sketch.ino</button>
+            <button class="tab" data-tab="tutor">🎓 Tutor</button>
+            <button class="tab" data-tab="pins">Pines</button>
+          </div>
+          <div class="editor-actions">
+            <button id="btn-libs" class="btn-mini" title="Ver librerías soportadas e insertar #include">📚 Librerías</button>
+            <button id="btn-clear-sketch" class="btn-mini" title="Limpiar código dejando solo setup() y loop()">Limpiar</button>
+            <span id="compile-status" class="status-pill status-idle">Listo</span>
+          </div>
+        </div>
+
+        <!-- Vista de Editor -->
+        <div id="tab-sketch" class="tab-pane active">
+          <div class="editor-wrapper">
+            <div id="line-numbers" class="line-numbers" aria-hidden="true">1</div>
+            <div class="code-surface">
+              <pre id="code-highlight" class="code-highlight" aria-hidden="true"><code></code></pre>
+              <textarea
+                id="code-editor"
+                class="code-textarea"
+                spellcheck="false"
+                autocapitalize="off"
+                autocomplete="off"
+                autocorrect="off"
+              ></textarea>
+            </div>
+          </div>
+          <div id="code-help-bar" class="code-help-bar">
+            <span class="help-bar-muted">💡 Pasa el ratón o coloca el cursor sobre cualquier función o librería para ver cómo se usa.</span>
+          </div>
+          <div id="error-banner" class="error-banner hidden"></div>
+        </div>
+
+        <!-- Vista de Tutor Educativo -->
+        <div id="tab-tutor" class="tab-pane">
+          <div id="tutor-panel" class="tutor-panel"></div>
+        </div>
+
+        <!-- Vista de Estado de Pines en vivo -->
+        <div id="tab-pins" class="tab-pane">
+          <div id="pin-monitor" class="pin-monitor"></div>
+        </div>
+
+        <!-- Separador vertical redimensionable para el Monitor Serie -->
+        <div id="serial-resizer" class="serial-resizer" title="Arrastra para ajustar la altura del Monitor Serie (doble clic para plegar/desplegar)"></div>
+
+        <!-- Monitor Serie -->
+        <div id="serial-panel" class="serial-panel">
+          <div class="panel-header serial-header">
+            <span>Monitor Serie</span>
+            <div class="serial-controls">
+              <select id="serial-baud" class="select-mini" title="Velocidad en baudios">
+                <option value="9600" selected>9600 baud</option>
+                <option value="115200">115200 baud</option>
+              </select>
+              <button id="btn-serial-clear" class="btn-mini">Limpiar</button>
+            </div>
+          </div>
+          <div id="serial-output" class="serial-output"></div>
+          <form id="serial-form" class="serial-input-row">
+            <input
+              id="serial-input"
+              type="text"
+              class="serial-input"
+              placeholder="Enviar texto a Serial.read()..."
+              autocomplete="off"
+            />
+            <button type="submit" class="btn-mini btn-primary">Enviar</button>
+          </form>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Modal de librerías disponibles -->
+  <div id="libs-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>📚 Librerías soportadas en ArduinoLab</h2>
+        <button id="btn-close-libs" class="btn-mini">✕</button>
+      </div>
+      <div id="libs-list" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Modal de ayuda rápida -->
+  <div id="help-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Guía rápida de ArduinoLab</h2>
+        <button id="btn-close-help" class="btn-mini">✕</button>
+      </div>
+      <div class="modal-body">
+        <h3>Montar circuitos</h3>
+        <ul>
+          <li><strong>Añadir componentes:</strong> haz clic en cualquier componente de la barra izquierda para añadirlo al lienzo.</li>
+          <li><strong>Conectar cables:</strong> haz clic en un pin (círculo) y luego en otro pin o agujero de la protoboard. Pulsa <code>Esc</code> para cancelar un cable.</li>
+          <li><strong>Protoboard inteligente:</strong> las columnas <code>a-e</code> y <code>f-j</code> están conectadas verticalmente; los rieles <code>+</code> y <code>-</code> horizontalmente. Si colocas un componente sobre la protoboard, sus patillas se conectan automáticamente a esos agujeros.</li>
+          <li><strong>Interactuar durante la simulación:</strong> pulsa los botones, gira la perilla del potenciómetro arrastrándola y escucha el buzzer.</li>
+        </ul>
+        <h3>Programar en Arduino C++</h3>
+        <ul>
+          <li>Soporta <code>setup()</code>, <code>loop()</code>, <code>pinMode</code>, <code>digitalWrite/Read</code>, <code>analogWrite/Read</code>, <code>delay</code>, <code>millis</code>, <code>tone/noTone</code>, <code>Serial</code>, <code>map</code>, <code>constrain</code>, <code>Servo</code>, arrays, funciones y estructuras de control.</li>
+          <li>Atajo rápido: <code>Ctrl + Enter</code> inicia o detiene la simulación.</li>
+        </ul>
+        <h3>Protecciones didácticas</h3>
+        <ul>
+          <li>Avisa si hay un <strong>cortocircuito</strong> directo entre 5V/pin HIGH y GND.</li>
+          <li>Avisa si un <strong>LED</strong> recibe demasiada corriente (sin resistencia limitadora) o está conectado al revés.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
