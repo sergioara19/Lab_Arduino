@@ -66,6 +66,7 @@ export class ArduinoHardwareState {
       ultrasonicByPins: new Map(), // "trig,echo" -> { powered, distanceCm }
       ultrasonicByEcho: new Map(), // "echo" -> { powered, distanceCm }
       dhtByPin: new Map(),         // "dataPin" -> { powered, temperature, humidity, model }
+      bluetoothModules: [],        // [{ id, powered, paired, model, rxArduinoPins, txArduinoPins }]
     };
     this.lcd = {
       lines: ['                ', '                '],
@@ -397,6 +398,7 @@ export function solveCircuit(circuit, hw, simTimeMs = 0) {
   hw.sensors.ultrasonicByPins.clear();
   hw.sensors.ultrasonicByEcho.clear();
   hw.sensors.dhtByPin.clear();
+  hw.sensors.bluetoothModules = [];
 
   for (const comp of circuit.components) {
     if (comp.type === 'led') {
@@ -584,6 +586,27 @@ export function solveCircuit(circuit, hw, simTimeMs = 0) {
         }
       }
       componentStates[comp.id] = { segs };
+    } else if (comp.type === 'bluetooth') {
+      const nVcc = uf.find(pinKey(comp.id, 'VCC'));
+      const nGnd = uf.find(pinKey(comp.id, 'GND'));
+      const nTxd = uf.find(pinKey(comp.id, 'TXD'));
+      const nRxd = uf.find(pinKey(comp.id, 'RXD'));
+      const vVcc = nodeVoltage.get(nVcc);
+      const vGnd = nodeVoltage.get(nGnd);
+      const powered = hw.powered && vVcc !== undefined && vGnd !== undefined && (vVcc - vGnd) >= 3.0;
+      const paired = powered && comp.props.paired !== false;
+      // TXD del módulo va al RX del Arduino; RXD del módulo va al TX del Arduino
+      const rxArduinoPins = rootToArduinoPins.get(nTxd) || [];
+      const txArduinoPins = rootToArduinoPins.get(nRxd) || [];
+      hw.sensors.bluetoothModules.push({
+        id: comp.id,
+        powered,
+        paired,
+        model: comp.props.model || 'HC-05',
+        rxArduinoPins,
+        txArduinoPins,
+      });
+      componentStates[comp.id] = { powered, paired, rxArduinoPins, txArduinoPins };
     }
   }
 

@@ -6,12 +6,12 @@
 
 import { PIN_MODE, PWM_PINS, normalizePinName } from './electronics.js';
 
-const OBJECT_TYPES = new Set(['Servo', 'NewPing', 'DHT', 'LiquidCrystal_I2C', 'LiquidCrystal']);
+const OBJECT_TYPES = new Set(['Servo', 'NewPing', 'DHT', 'LiquidCrystal_I2C', 'LiquidCrystal', 'SoftwareSerial']);
 
 const TYPE_KEYWORDS = new Set([
   'void', 'int', 'long', 'short', 'byte', 'float', 'double',
   'bool', 'boolean', 'char', 'String', 'Servo', 'NewPing', 'DHT',
-  'LiquidCrystal_I2C', 'LiquidCrystal',
+  'LiquidCrystal_I2C', 'LiquidCrystal', 'SoftwareSerial',
   'uint8_t', 'uint16_t', 'uint32_t', 'int8_t', 'int16_t', 'int32_t',
   'size_t', 'word',
 ]);
@@ -702,6 +702,7 @@ export class ArduinoRuntime {
     this.running = false;
     this.startTime = 0;
     this.serialRxBuffer = [];
+    this.softSerials = [];
     this.stepCounter = 0;
     this._delayTimer = null;
     this._delayReject = null;
@@ -741,6 +742,29 @@ export class ArduinoRuntime {
       this.serialRxBuffer.push(ch);
     }
     this.hw.rxLedUntil = this.millis() + 140;
+  }
+
+  /**
+   * Envía texto desde un módulo Bluetooth emparejado hacia el Arduino
+   * (entrega a cualquier SoftwareSerial cuyo pin RX esté conectado a TXD, o a Serial si TXD va al pin 0).
+   */
+  pushBluetoothInput(compId, text) {
+    if (!this.running) return false;
+    const bt = this.hw.sensors.bluetoothModules.find(m => m.id === compId);
+    if (!bt || !bt.powered || !bt.paired) return false;
+    let delivered = false;
+
+    for (const ss of this.softSerials) {
+      if (bt.rxArduinoPins.includes(ss.rxPin)) {
+        for (const ch of text) ss.rxBuffer.push(ch);
+        delivered = true;
+      }
+    }
+    if (bt.rxArduinoPins.includes('0')) {
+      this.pushSerialInput(text);
+      delivered = true;
+    }
+    return delivered;
   }
 
   millis() {
@@ -928,6 +952,67 @@ export class ArduinoRuntime {
     };
   }
 
+  _createSoftwareSerialInstance(rxPin, txPin) {
+    const rt = this;
+    const rx = normalizePinName(rxPin);
+    const tx = normalizePinName(txPin);
+    const inst = {
+      __type: 'SoftwareSerial',
+      rxPin: rx,
+      txPin: tx,
+      rxBuffer: [],
+      begin() {},
+      available() {
+        return this.rxBuffer.length;
+      },
+      read() {
+        if (this.rxBuffer.length === 0) return -1;
+        return this.rxBuffer.shift().charCodeAt(0);
+      },
+      readString() {
+        const s = this.rxBuffer.join('');
+        this.rxBuffer.length = 0;
+        return s;
+      },
+      readStringUntil(delim) {
+        const ch = typeof delim === 'number' ? String.fromCharCode(delim) : String(delim);
+        const idx = this.rxBuffer.indexOf(ch);
+        if (idx === -1) return this.readString();
+        const s = this.rxBuffer.splice(0, idx).join('');
+        this.rxBuffer.shift();
+        return s;
+      },
+      parseInt() {
+        const s = this.readString();
+        const m = s.match(/-?\d+/);
+        return m ? parseInt(m[0], 10) : 0;
+      },
+      print(val = '') {
+        const out = typeof val === 'number' && !Number.isInteger(val) ? val.toFixed(2) : String(val);
+        rt._emitBluetoothTx(tx, out);
+      },
+      println(val = '') {
+        this.print(val);
+        rt._emitBluetoothTx(tx, '\n');
+      },
+      write(val) {
+        const out = typeof val === 'number' ? String.fromCharCode(val) : String(val);
+        rt._emitBluetoothTx(tx, out);
+        return out.length;
+      },
+    };
+    this.softSerials.push(inst);
+    return inst;
+  }
+
+  _emitBluetoothTx(arduinoTxPin, text) {
+    for (const bt of this.hw.sensors.bluetoothModules) {
+      if (bt.powered && bt.paired && bt.txArduinoPins.includes(arduinoTxPin)) {
+        this.hooks.onBluetoothTx?.(bt.id, text);
+      }
+    }
+  }
+
   _buildGlobalEnv() {
     const env = new Env();
     // Constantes estándar de Arduino
@@ -971,10 +1056,12 @@ export class ArduinoRuntime {
         else if (typeof val === 'number' && !Number.isInteger(val)) out = val.toFixed(2);
         rt.hw.txLedUntil = rt.millis() + 140;
         rt.hooks.onSerialPrint?.(String(out));
+        rt._emitBluetoothTx('1', String(out));
       },
       println(val = '', fmt = null) {
         this.print(val, fmt);
         rt.hooks.onSerialPrint?.('\n');
+        rt._emitBluetoothTx('1', '\n');
       },
       available() {
         return rt.serialRxBuffer.length;
@@ -1134,6 +1221,7 @@ export class ArduinoRuntime {
     this.hw.reset();
     this.hw.powered = true;
     this.serialRxBuffer = [];
+    this.softSerials = [];
     this.startTime = performance.now();
     this.stepCounter = 0;
     this.running = true;
@@ -1204,6 +1292,10 @@ export class ArduinoRuntime {
         val = this._createDhtInstance(args[0], args[1]);
       } else if (node.varType === 'LiquidCrystal_I2C' || node.varType === 'LiquidCrystal') {
         val = this._createLcdInstance();
+      } else if (node.varType === 'SoftwareSerial') {
+        const args = [];
+        for (const a of (d.ctorArgs || [])) args.push(await this._evalExpr(a, env));
+        val = this._createSoftwareSerialInstance(args[0], args[1]);
       } else if (d.isArray) {
         if (d.init && d.init.type === 'ArrayLiteral') {
           val = [];

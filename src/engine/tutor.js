@@ -656,6 +656,17 @@ export function analyzeSketchCode(rawCode) {
     usedPins.add(servoPin);
   }
 
+  // 3b. Detectar SoftwareSerial (Bluetooth HC-05 / HC-06)
+  let bluetooth = null;
+  const ssMatch = clean.match(/\bSoftwareSerial\s+\w+\s*\(\s*([^,]+)\s*,\s*([^)]+)\)/);
+  if (ssMatch) {
+    const rx = resolvePinToken(ssMatch[1], symbols) || '10';
+    const tx = resolvePinToken(ssMatch[2], symbols) || '11';
+    bluetooth = { rx, tx };
+    usedPins.add(rx);
+    usedPins.add(tx);
+  }
+
   // 4. Detectar Buzzer
   let buzzerPin = null;
   const toneMatch = clean.match(/\btone\s*\(\s*([^,)]+)/);
@@ -738,7 +749,7 @@ export function analyzeSketchCode(rawCode) {
   }
 
   // ¿Necesita 5V en la protoboard?
-  const needs5V = Boolean(ultrasonic || dht || servoPin || analogPins.length > 0 || buttons.some(b => !b.pullup));
+  const needs5V = Boolean(ultrasonic || dht || servoPin || bluetooth || analogPins.length > 0 || buttons.some(b => !b.pullup));
 
   // Paso 1: Alimentación
   wiringSteps.push({
@@ -865,6 +876,23 @@ export function analyzeSketchCode(rawCode) {
       hint: 'Puedes rotar el servomotor con la tecla R para alinear cómodamente sus patillas con la protoboard.',
       highlightPins: [servoPin, '5V', 'GND1'],
       check: (circuit, sol) => countComponents(circuit, 'servo') >= 1 && isArduinoPinWired(circuit, sol, servoPin),
+    });
+  }
+
+  if (bluetooth) {
+    detectedSummary.push(`Bluetooth HC-05 (TXD→D${bluetooth.rx}, RXD→D${bluetooth.tx})`);
+    concepts.push('Comunicación Bluetooth (SoftwareSerial)');
+    wiringSteps.push({
+      id: 'sk-bt',
+      title: `Añade Bluetooth: VCC→5V, GND→GND, TXD→D${bluetooth.rx}, RXD→D${bluetooth.tx}`,
+      explanation: `Coloca el módulo "Bluetooth" desde la paleta. Conecta VCC a 5V, GND a tierra y CRUZA los cables de datos: TXD del módulo al pin D${bluetooth.rx} (RX) y RXD del módulo al pin D${bluetooth.tx} (TX).`,
+      why: 'En comunicación serie los cables siempre van cruzados: lo que transmite (TX) un dispositivo lo recibe (RX) el otro.',
+      hint: 'Haz clic en el módulo Bluetooth durante la simulación para abrir su Mini Terminal móvil y enviar comandos.',
+      highlightPins: [bluetooth.rx, bluetooth.tx, '5V', 'GND1'],
+      check: (circuit, sol) =>
+        countComponents(circuit, 'bluetooth') >= 1 &&
+        isArduinoPinWired(circuit, sol, bluetooth.rx) &&
+        isArduinoPinWired(circuit, sol, bluetooth.tx),
     });
   }
 

@@ -131,6 +131,14 @@ export const ARDUINO_DOCS = {
     example: 'lcd.setCursor(0, 1); lcd.print("Hola!");',
   },
 
+  // === SoftwareSerial.h ===
+  SoftwareSerial: {
+    lib: 'SoftwareSerial.h',
+    sig: 'SoftwareSerial bt(pinRX, pinTX);',
+    desc: 'Crea un puerto serie virtual para módulos Bluetooth (HC-05/HC-06). Recuerda cruzar cables: TXD del módulo → pinRX, RXD → pinTX.',
+    example: 'SoftwareSerial bt(10, 11);  // Luego bt.begin(9600);',
+  },
+
   // === Core Arduino ===
   pinMode: {
     lib: 'Arduino',

@@ -13,7 +13,7 @@ const KEYWORDS = new Set([
 const TYPES = new Set([
   'void', 'int', 'long', 'short', 'byte', 'float', 'double',
   'bool', 'boolean', 'char', 'String', 'Servo', 'NewPing', 'DHT',
-  'LiquidCrystal_I2C', 'LiquidCrystal', 'uint8_t', 'uint16_t', 'uint32_t',
+  'LiquidCrystal_I2C', 'LiquidCrystal', 'SoftwareSerial', 'uint8_t', 'uint16_t', 'uint32_t',
 ]);
 
 const BUILTINS = new Set([

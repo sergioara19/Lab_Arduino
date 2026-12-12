@@ -117,8 +117,22 @@ editor.textarea.addEventListener('input', () => {
   tutorPanel.evaluateProgress(circuit, canvas.lastSolution, editor.getValue(), hw, runtime?.running);
 });
 
+const btLogs = new Map(); // compId -> string log
+
+function appendBtLog(compId, text) {
+  const prev = btLogs.get(compId) || '';
+  const next = (prev + text).slice(-1200);
+  btLogs.set(compId, next);
+  const logEl = document.getElementById(`bt-log-${compId}`);
+  if (logEl) {
+    logEl.textContent = next;
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+}
+
 runtime = new ArduinoRuntime(hw, {
   onSerialPrint: (text) => serialMonitor.print(text),
+  onBluetoothTx: (compId, text) => appendBtLog(compId, text),
   onStep: () => refreshElectronics(),
   onError: (err) => {
     stopSimulation();
@@ -220,7 +234,7 @@ function initPalette() {
   const order = [
     'led', 'led-rgb', 'resistor', 'button', 'slide-switch', 'potentiometer',
     'buzzer', 'servo', 'dc-motor', 'relay', 'lcd-i2c', 'seven-seg',
-    'ultrasonic', 'dht', 'moisture', 'ldr', 'pir', 'breadboard',
+    'ultrasonic', 'dht', 'moisture', 'ldr', 'pir', 'bluetooth', 'breadboard',
   ];
   els.palette.innerHTML = '';
   for (const type of order) {
@@ -736,6 +750,84 @@ function updateInspector(sel) {
     stat.className = 'prop-stat';
     stat.innerHTML = `<span>Velocidad</span><strong>${st?.rpm || 0} RPM</strong>`;
     container.appendChild(stat);
+  } else if (comp.type === 'bluetooth') {
+    const mRow = document.createElement('div');
+    mRow.className = 'prop-row';
+    mRow.innerHTML = `<label>Modelo Bluetooth</label>`;
+    const mSel = document.createElement('select');
+    [
+      { value: 'HC-05', label: 'HC-05 (Maestro / Esclavo)' },
+      { value: 'HC-06', label: 'HC-06 (Esclavo)' },
+    ].forEach(o => {
+      const opt = document.createElement('option');
+      opt.value = o.value;
+      opt.textContent = o.label;
+      opt.selected = (comp.props.model || 'HC-05') === o.value;
+      mSel.appendChild(opt);
+    });
+    mSel.addEventListener('change', () => {
+      comp.props.model = mSel.value;
+      canvas.render();
+      refreshElectronics();
+    });
+    mRow.appendChild(mSel);
+    container.appendChild(mRow);
+
+    const pairBtn = document.createElement('button');
+    const isPaired = comp.props.paired !== false;
+    pairBtn.className = `btn-mini ${isPaired ? 'btn-primary' : ''}`;
+    pairBtn.textContent = isPaired ? '📱 Móvil emparejado (clic para desconectar)' : '⚪ Desconectado (clic para emparejar)';
+    pairBtn.addEventListener('click', () => {
+      comp.props.paired = !isPaired;
+      refreshElectronics();
+      updateInspector(sel);
+    });
+    container.appendChild(pairBtn);
+
+    // Botones rápidos de comando móvil
+    const quickRow = document.createElement('div');
+    quickRow.style.cssText = 'display:flex; gap:4px; flex-wrap:wrap;';
+    const sendBtCmd = (cmd) => {
+      const ok = runtime.pushBluetoothInput(comp.id, cmd);
+      appendBtLog(comp.id, ok ? `📱→ ${cmd}\n` : `⚠ Inicia simulación y conecta VCC/GND/TXD\n`);
+    };
+    ['1', '0', 'ON', 'OFF'].forEach(cmd => {
+      const b = document.createElement('button');
+      b.className = 'btn-mini';
+      b.textContent = cmd;
+      b.title = `Enviar "${cmd}" por Bluetooth`;
+      b.addEventListener('click', () => sendBtCmd(cmd));
+      quickRow.appendChild(b);
+    });
+    container.appendChild(quickRow);
+
+    // Entrada de texto libre
+    const form = document.createElement('form');
+    form.style.cssText = 'display:flex; gap:4px;';
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.placeholder = 'Enviar texto por BT...';
+    inp.style.cssText = 'flex:1; min-width:0; background:var(--bg-input); border:1px solid var(--border); color:var(--text); border-radius:4px; padding:3px 6px; font-size:11.5px;';
+    const sendBtn = document.createElement('button');
+    sendBtn.type = 'submit';
+    sendBtn.className = 'btn-mini btn-primary';
+    sendBtn.textContent = 'Enviar';
+    form.appendChild(inp);
+    form.appendChild(sendBtn);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!inp.value) return;
+      sendBtCmd(inp.value);
+      inp.value = '';
+    });
+    container.appendChild(form);
+
+    // Mini registro de comunicación Bluetooth
+    const logBox = document.createElement('pre');
+    logBox.id = `bt-log-${comp.id}`;
+    logBox.style.cssText = 'background:#0a0d12; border:1px solid var(--border); border-radius:4px; padding:5px 6px; font-family:var(--font-mono); font-size:10.5px; color:#cbd5e1; max-height:68px; overflow-y:auto; white-space:pre-wrap; margin:0;';
+    logBox.textContent = btLogs.get(comp.id) || 'Mini Terminal Bluetooth lista...';
+    container.appendChild(logBox);
   }
 }
 
@@ -942,6 +1034,13 @@ const SUPPORTED_LIBS = [
     desc: 'Bus I2C para comunicar con pantallas y sensores.',
     methods: ['begin'],
     example: `#include <Wire.h>\nvoid setup() { Wire.begin(); }\nvoid loop() {}`,
+  },
+  {
+    header: '#include <SoftwareSerial.h>',
+    name: 'SoftwareSerial (Bluetooth)',
+    desc: 'Puerto serie virtual para módulos Bluetooth HC-05 / HC-06.',
+    methods: ['SoftwareSerial', 'begin', 'available', 'read', 'println'],
+    example: `#include <SoftwareSerial.h>\nSoftwareSerial bt(10, 11); // RX=10 (a TXD), TX=11 (a RXD)\nvoid setup() {\n  pinMode(13, OUTPUT);\n  bt.begin(9600);\n}\nvoid loop() {\n  if (bt.available()) {\n    char c = bt.read();\n    if (c == '1') { digitalWrite(13, HIGH); bt.println("LED ON"); }\n    if (c == '0') { digitalWrite(13, LOW);  bt.println("LED OFF"); }\n  }\n}`,
   },
 ];
 

@@ -81,6 +81,8 @@ export function renderComponentBody(comp, g) {
       return renderSlideSwitch(comp, g);
     case 'seven-seg':
       return renderSevenSeg(g);
+    case 'bluetooth':
+      return renderBluetooth(comp, g);
     default:
       return {};
   }
@@ -980,6 +982,55 @@ function renderSevenSeg(g) {
   return { segEls };
 }
 
+function renderBluetooth(comp, g) {
+  // 4 pines inferiores (VCC, GND, TXD, RXD)
+  [14, 28, 42, 56].forEach(x => {
+    svgEl('line', { x1: x, y1: 56, x2: x, y2: 70, stroke: '#334155', 'stroke-width': 2.5 }, g);
+  });
+
+  // Placa base azul HC-05 / HC-06
+  svgEl('rect', {
+    x: 4, y: 4, width: 62, height: 54, rx: 4,
+    fill: '#1e40af', stroke: '#0f172a', 'stroke-width': 1.6,
+  }, g);
+
+  // Sub-placa RF verde característica del módulo
+  svgEl('rect', {
+    x: 11, y: 8, width: 48, height: 34, rx: 2,
+    fill: '#15803d', stroke: '#0f172a', 'stroke-width': 1.2,
+  }, g);
+
+  // Antena PCB dorada en zigzag en la parte superior
+  svgEl('path', {
+    d: 'M 16 14 L 16 11 L 22 11 L 22 16 L 28 16 L 28 11 L 34 11 L 34 16 L 40 16 L 40 11 L 46 11 L 46 16 L 53 16',
+    fill: 'none', stroke: '#facc15', 'stroke-width': 1.6, 'stroke-linejoin': 'round',
+  }, g);
+
+  // Chip RF negro central
+  svgEl('rect', { x: 24, y: 20, width: 22, height: 14, rx: 1.5, fill: '#111827', stroke: '#475569', 'stroke-width': 0.8 }, g);
+
+  // Símbolo Bluetooth y modelo
+  const mdl = svgEl('text', {
+    x: 35, y: 30, 'text-anchor': 'middle', fill: '#38bdf8', 'font-size': 7, 'font-weight': 'bold', 'font-family': 'monospace',
+  }, g);
+  mdl.textContent = comp.props.model || 'HC-05';
+
+  // LED de estado rojo/azul
+  const led = svgEl('circle', {
+    cx: 16, cy: 36, r: 3, fill: '#ef4444', stroke: '#0f172a', 'stroke-width': 0.8, opacity: 0.25,
+  }, g);
+
+  // Etiquetas de los 4 pines
+  ['VCC', 'GND', 'TXD', 'RXD'].forEach((lbl, i) => {
+    const t = svgEl('text', {
+      x: 14 + i * 14, y: 53, 'text-anchor': 'middle', fill: '#dbeafe', 'font-size': 5.6, 'font-family': 'monospace',
+    }, g);
+    t.textContent = lbl;
+  });
+
+  return { led };
+}
+
 /**
  * Genera una miniatura SVG simple para la paleta lateral.
  */
@@ -1025,6 +1076,8 @@ export function getPaletteIconSVG(type) {
       return `<svg viewBox="0 0 48 34"><rect x="8" y="8" width="32" height="16" rx="3" fill="#475569"/><rect x="13" y="12" width="22" height="8" rx="1.5" fill="#0f172a"/><rect x="14" y="13" width="9" height="6" rx="1" fill="#22c55e"/></svg>`;
     case 'seven-seg':
       return `<svg viewBox="0 0 40 44"><rect x="8" y="4" width="24" height="36" rx="3" fill="#111827" stroke="#475569"/><rect x="14" y="9" width="12" height="3" fill="#ef4444"/><rect x="26" y="12" width="3" height="9" fill="#ef4444"/><rect x="14" y="21" width="12" height="3" fill="#ef4444"/><rect x="26" y="24" width="3" height="9" fill="#ef4444"/><rect x="14" y="33" width="12" height="3" fill="#ef4444"/></svg>`;
+    case 'bluetooth':
+      return `<svg viewBox="0 0 44 44"><rect x="6" y="4" width="32" height="32" rx="4" fill="#1e40af" stroke="#60a5fa"/><path d="M18 14 L27 23 L22 28 L22 10 L27 15 L18 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     default:
       return `<svg viewBox="0 0 40 40"><rect x="6" y="6" width="28" height="28" rx="4" fill="#007a82"/></svg>`;
   }

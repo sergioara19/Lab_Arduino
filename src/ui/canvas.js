@@ -605,6 +605,12 @@ export class CircuitCanvas {
         for (const [seg, el] of Object.entries(ref.parts.segEls)) {
           el.setAttribute('fill', st.segs?.[seg] ? '#ef4444' : '#2a1a1f');
         }
+      } else if (comp.type === 'bluetooth') {
+        // Parpadeo lento cuando está emparejado, rápido cuando busca conexión
+        const period = st.paired ? 1400 : 350;
+        const lit = st.powered && ((simTimeMs % period) < (period * 0.45));
+        ref.parts.led.setAttribute('fill', st.paired ? '#38bdf8' : '#ef4444');
+        ref.parts.led.setAttribute('opacity', lit ? '1' : '0.25');
       }
     }
 

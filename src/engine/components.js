@@ -562,6 +562,21 @@ export const COMPONENT_CATALOG = {
       { id: 'c',   label: 'Segmento C', x: 56, y: 84 },
     ],
   },
+  bluetooth: {
+    type: 'bluetooth',
+    name: 'Bluetooth',
+    category: 'sensor',
+    width: 70,
+    height: 70,
+    rotatable: true,
+    defaultProps: { model: 'HC-05', paired: true },
+    pins: [
+      { id: 'VCC', label: 'VCC (5V)',          x: 14, y: 70 },
+      { id: 'GND', label: 'GND',               x: 28, y: 70 },
+      { id: 'TXD', label: 'TXD (→ RX Arduino)', x: 42, y: 70 },
+      { id: 'RXD', label: 'RXD (→ TX Arduino)', x: 56, y: 70 },
+    ],
+  },
 };
 
 /**
